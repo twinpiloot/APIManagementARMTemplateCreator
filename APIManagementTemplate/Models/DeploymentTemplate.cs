@@ -483,30 +483,29 @@ namespace APIManagementTemplate.Models
 
         private List<string> FixRepresentations(JArray? reps)
         {
-            var ll = new List<string>();
+            var schemaIds = new List<string>();
             if (reps == null)
-                return ll;
-            foreach (JObject rep in reps)
+                return schemaIds;
+
+            foreach (var rep in reps.OfType<JObject>())
             {
-                string sample = rep.Value<string>("sample") ?? "";
-                //if sample is an array and start with [ it need's to be escaped
-                if (sample.StartsWith("["))
-                    rep["sample"] = "[" + sample;
-
-                string generatedSample = rep.Value<string>("generatedSample") ?? "";
-                if (generatedSample.StartsWith("["))
-                    rep["generatedSample"] = "[" + generatedSample;
-
-
-                var schema = rep.Value<string>("schemaId");
-                if (!string.IsNullOrEmpty(schema))
-                    ll.Add(schema);
-
-                var defaultValue = rep.SelectToken("examples.default.value");
-                if (defaultValue != null && defaultValue.ToString().StartsWith("["))
-                    rep["examples"]["default"]["value"] = "[" + defaultValue.ToString();
+                var schemaId = rep.Value<string>("schemaId");
+                if (!string.IsNullOrEmpty(schemaId))
+                    schemaIds.Add(schemaId);
             }
-            return ll;
+
+            foreach (var token in reps.Descendants().OfType<JValue>())
+            {
+                if (token.Type == JTokenType.String &&
+                    token.Value is string value &&
+                    value.StartsWith("[", StringComparison.Ordinal) &&
+                    !value.StartsWith("[[", StringComparison.Ordinal))
+                {
+                    token.Value = "[" + value;
+                }
+            }
+
+            return schemaIds;
         }
 
         /// <summary>
@@ -1136,7 +1135,6 @@ namespace APIManagementTemplate.Models
 
             return resource;
         }
-
 
 
 

@@ -514,7 +514,7 @@ namespace APIManagementTemplate
 
             foreach (string policyFragmentName in identifiedFragments)
             {
-                var policyFragment = await resourceCollector.GetResource(GetAPIMResourceIDString() + $"/policyFragments/{policyFragmentName}");
+                var policyFragment = await resourceCollector.GetResource(GetAPIMResourceIDString() + $"/policyFragments/{policyFragmentName}", suffix: "format=rawxml");
 
                 // Add the namedvalues which are used in the policy fragment
                 var policyContent = policyFragment["properties"].Value<string>("value");

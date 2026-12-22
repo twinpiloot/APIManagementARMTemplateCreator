@@ -16,6 +16,61 @@ namespace APIManagementTemplate.Test
         private static readonly HttpClient _httpClient = new HttpClient();
 
         [TestMethod]
+        public async Task PolicyFragmentParameterPreservesRawXml()
+        {
+            const string fragmentName = "test-fragment";
+            const string content = "<fragment>\r\n  <set-header name=\"x-test\"><value>café &amp; thee</value></set-header>\r\n</fragment>";
+            var collector = new PolicyFragmentCollector(fragmentName, content);
+            var generator = new TemplateGenerator("test-apim", "test-subscription", "test-rg", "",
+                false, false, false, false, collector);
+            generator.identifiedFragments.Add(fragmentName);
+
+            var template = await generator.GenerateTemplate();
+
+            var parameterName = $"policyFragment_{fragmentName}_content";
+            var encoded = template["parameters"][parameterName].Value<string>("defaultValue");
+            Assert.AreEqual(content, Encoding.UTF8.GetString(Convert.FromBase64String(encoded)));
+            var fragment = template.Value<JArray>("resources").Single();
+            Assert.AreEqual("rawxml", fragment["properties"].Value<string>("format"));
+            Assert.AreEqual($"[base64ToString(parameters('{parameterName}'))]", fragment["properties"].Value<string>("value"));
+        }
+
+        private sealed class PolicyFragmentCollector : IResourceCollector
+        {
+            private readonly string fragmentName;
+            private readonly string content;
+
+            public PolicyFragmentCollector(string fragmentName, string content)
+            {
+                this.fragmentName = fragmentName;
+                this.content = content;
+            }
+
+            public Task<JObject> GetResource(string resourceId, string suffix = "", string apiversion = "2024-05-01")
+            {
+                if (!resourceId.EndsWith($"/policyFragments/{fragmentName}", StringComparison.Ordinal))
+                    return Task.FromResult(new JObject { ["value"] = new JArray() });
+
+                bool raw = suffix == "format=rawxml";
+                return Task.FromResult(new JObject
+                {
+                    ["id"] = resourceId,
+                    ["name"] = fragmentName,
+                    ["type"] = "Microsoft.ApiManagement/service/policyFragments",
+                    ["properties"] = new JObject
+                    {
+                        ["format"] = raw ? "rawxml" : "xml",
+                        ["value"] = raw ? content : System.Net.WebUtility.HtmlEncode(content)
+                    }
+                });
+            }
+
+            public string Login(string tenantName) => throw new NotSupportedException();
+
+            public Task<JObject> GetResourceByURL(string url) => throw new NotSupportedException();
+        }
+
+        [TestMethod]
         public void TestFromString()
         {
             var document = Utils.GetEmbededFileContent("APIManagementTemplate.Test.Samples.StandardInstance-New.json");
